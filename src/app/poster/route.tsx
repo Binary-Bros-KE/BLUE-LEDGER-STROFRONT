@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     const whatsapp = theme.contact.whatsappSalesNumber || theme.contact.whatsappSupportNumber;
     const phone = store.contact.phone;
 
-    const [logo, images, qr, { family, fonts }] = await Promise.all([
+    const [logo, images, qr, { family, monoFamily, fonts }] = await Promise.all([
       toPngDataUri(theme.brand.logoImageUrl, origin, 520),
       Promise.all(items.map((item) => toPngDataUri(item.images?.[0]?.url, origin, photoWidth))),
       qrDataUri(single ? `${origin}/product/${items[0]!.slug ?? single}` : `${origin}/products`, colors.secondary),
@@ -67,13 +67,17 @@ export async function GET(request: Request) {
       logo,
       ...colors,
       host,
-      contact: whatsapp ? `WhatsApp ${whatsapp}` : phone ? `Call ${phone}` : null,
+      contact: whatsapp ? { number: whatsapp, whatsapp: true } : phone ? { number: phone, whatsapp: false } : null,
       currency: store.currency,
+      monoFamily,
     };
     const products: PosterProduct[] = items.map((item, i) => ({
       name: item.name,
-      priceCents: item.priceCents,
-      compareAtPriceCents: item.compareAtPriceCents ?? null,
+      category: (item.categoryName ?? "Shop").toUpperCase(),
+      priceCents: item.variantSummary ? item.variantSummary.minPriceCents : item.priceCents,
+      compareAtPriceCents: item.variantSummary ? null : (item.compareAtPriceCents ?? null),
+      fromPrice: Boolean(item.variantSummary && item.variantSummary.minPriceCents !== item.variantSummary.maxPriceCents),
+      stock: item.stock,
       image: images[i] ?? null,
     }));
 
