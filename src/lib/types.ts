@@ -12,6 +12,8 @@ export type StorePayload = {
   /** web_stores.templateId — which src/templates/ module renders the shop (admin-set). Absent on
    * an older SERVER → the default template. */
   template?: string;
+  /** Admin "Social posters" toggle — /poster only draws for a store with it on (absent = off). */
+  postersEnabled?: boolean;
   /** web_stores.themeColorsJson — { primary?, secondary?, accent? } "#rrggbb" overrides (admin-set). */
   colors?: Record<string, unknown>;
   /** web_stores.themeJson — the CONTENT config (client-edited from the POS). */

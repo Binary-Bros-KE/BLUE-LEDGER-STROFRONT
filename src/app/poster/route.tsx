@@ -22,7 +22,8 @@ export const dynamic = "force-dynamic";
  * GET /poster?slug=<product slug>&size=square|portrait|story — one product's social poster (PNG).
  * GET /poster?slugs=a,b,c,d&title=New%20arrivals&size=… — up to 4 products on one poster.
  * Only published products (the same lookup as the product page), in this store's own look. CORS-open
- * so the Owner App can fetch it into the phone's share sheet.
+ * so the Owner App can fetch it into the phone's share sheet. Only for a store with the admin
+ * "Social posters" toggle on.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -44,6 +45,9 @@ export async function GET(request: Request) {
 
   try {
     const store = await getStore();
+    if (!store.postersEnabled) {
+      return new Response("Social posters aren't enabled for this store", { status: 403, headers: { "Access-Control-Allow-Origin": "*" } });
+    }
     const items = await Promise.all(slugs.map((slug) => getProduct(slug)));
     const theme = parseTheme(store.theme);
     const templateId = store.template ?? "classic";
