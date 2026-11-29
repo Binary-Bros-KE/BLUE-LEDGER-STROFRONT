@@ -60,9 +60,9 @@ function availability(stock: CatalogItem["stock"]): string {
 
 /** Product structured data (only for merchant-ready products): name = the page's <h1>, the real
  * photos, a plain-text description, the stable product id as sku/productID (survives a rename that
- * changes the slug), the brand (else the shop's name), and an Offer whose price and availability
+ * changes the slug), the brand (only when the shop set one), and an Offer whose price and availability
  * match what the page shows. No aggregateRating — the site has no real reviews yet. */
-function productJsonLd(p: CatalogItem, currency: string, url: string, storeName: string) {
+function productJsonLd(p: CatalogItem, currency: string, url: string) {
   const specs = [
     ...p.content.quickSpecs,
     ...p.content.blocks.filter((b) => b.type === "specs").flatMap((b) => b.items),
@@ -82,7 +82,9 @@ function productJsonLd(p: CatalogItem, currency: string, url: string, storeName:
     sku: p.id,
     productID: p.id,
     ...(p.categoryName ? { category: p.categoryName } : {}),
-    brand: { "@type": "Brand", name: p.brand?.trim() || storeName },
+    // Only a brand the shop actually set: the shop's own name would claim it makes everything it
+    // resells (Google treats a wrong brand as misrepresentation; a missing one is just a warning).
+    ...(p.brand?.trim() ? { brand: { "@type": "Brand", name: p.brand.trim() } } : {}),
     ...(specs.length
       ? { additionalProperty: specs.slice(0, 30).map((s) => ({ "@type": "PropertyValue", name: s })) }
       : {}),
@@ -153,7 +155,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         <script
           type="application/ld+json"
           // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(item, shell.currency, canonical, shell.storeName)) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd(item, shell.currency, canonical)) }}
         />
       ) : null}
       <T.ProductDetail
