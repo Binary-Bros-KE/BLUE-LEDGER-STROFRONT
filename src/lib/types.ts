@@ -3,7 +3,8 @@
 
 export type StockBadge = "in_stock" | "low" | "out_of_stock" | "made_to_order";
 
-export type StorePayments = { mpesa: boolean; payLater: boolean };
+/** `card`: card / Airtel Money through the shop's Pesapal (absent on an older SERVER = off). */
+export type StorePayments = { mpesa: boolean; card?: boolean; payLater: boolean };
 
 /** Pay later only — what a store without online payments (or an older SERVER) offers. */
 export const PAY_LATER_ONLY: StorePayments = { mpesa: false, payLater: true };
@@ -123,8 +124,9 @@ export type OrderRequest = {
   deliveryMethodId?: string | null;
   /** Customer collects from the shop, or wants it delivered. */
   deliveryType: "pickup" | "delivery";
-  /** "mpesa" = pay now (an M-Pesa prompt follows); absent / "to_be_arranged" = pay later. */
-  paymentMethod?: "mpesa" | "to_be_arranged";
+  /** "mpesa" = pay now (an M-Pesa prompt follows), "card" = pay now on Pesapal's page;
+   * absent / "to_be_arranged" = pay later. */
+  paymentMethod?: "mpesa" | "card" | "to_be_arranged";
   items: { productId: string; variantKey?: string | null; qty: number }[];
 };
 
@@ -133,7 +135,7 @@ export type OrderConfirmation = {
   orderNumber: string;
   /** the shopper's private order page: /order/<orderToken> (absent from older SERVER builds) */
   orderToken?: string;
-  /** "mpesa_online" (pay now) or "to_be_arranged" (pay later) */
+  /** "mpesa_online" / "card_online" (pay now) or "to_be_arranged" (pay later) */
   paymentMethod?: string;
   subtotalCents: number;
   deliveryFeeCents: number;
@@ -160,8 +162,16 @@ export type PublicOrder = {
   balanceCents: number;
   currency: string;
   paymentMethod: string;
-  payment: { state: "paid" | "pending" | "failed" | "unpaid"; message: string | null; receipt: string | null };
+  payment: {
+    state: "paid" | "pending" | "failed" | "unpaid";
+    message: string | null;
+    receipt: string | null;
+    /** how the latest attempt was made (absent on an older SERVER) */
+    via?: "mpesa" | "card" | null;
+  };
   canPayMpesa: boolean;
+  /** card / Airtel Money through Pesapal (absent on an older SERVER = no) */
+  canPayCard?: boolean;
 };
 
 export type CatalogPage = {

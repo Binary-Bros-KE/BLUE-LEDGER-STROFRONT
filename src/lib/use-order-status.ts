@@ -55,7 +55,10 @@ export function useOrderStatus(token: string, initial: PublicOrder, promptSent: 
   }, [token]);
 
   const paid = order.payment.state === "paid";
-  const waiting = !paid && (order.payment.state === "pending" || (sent && order.payment.state === "unpaid"));
+  // A card checkout left open on Pesapal's page stays "pending" there — only wait on it right after the
+  // shopper came back from it (sent); an M-Pesa prompt pending is always worth waiting for.
+  const pending = order.payment.state === "pending" && (order.payment.via !== "card" || sent);
+  const waiting = !paid && (pending || (sent && order.payment.state === "unpaid"));
 
   useEffect(() => {
     if (!waiting || polls.current >= MAX_POLLS) return;
@@ -96,5 +99,24 @@ export function useOrderStatus(token: string, initial: PublicOrder, promptSent: 
     }
   }
 
-  return { order, paid, waiting, sending, error, payWithMpesa, refresh };
+  /** Opens the shop's Pesapal checkout for the balance (card / Airtel Money). */
+  async function payWithCard(): Promise<void> {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/${token}/pay-card`, { method: "POST" });
+      const body = (await res.json().catch(() => null)) as { redirectUrl?: string; error?: string } | null;
+      if (res.ok && body?.redirectUrl) {
+        window.location.assign(body.redirectUrl);
+        return; // stays "sending" while the browser leaves
+      }
+      setError(body?.error ?? "We couldn't open the card payment page. Please try again.");
+    } catch {
+      setError("You appear to be offline. Check your connection and try again.");
+    }
+    setSending(false);
+  }
+
+  return { order, paid, waiting, sending, error, payWithMpesa, payWithCard, refresh };
 }

@@ -15,7 +15,7 @@ export default async function OrderPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ prompt?: string; reason?: string }>;
+  searchParams: Promise<{ prompt?: string; reason?: string; paid?: string }>;
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   const { shell } = await loadShell();
@@ -32,7 +32,8 @@ export default async function OrderPage({
       <OrderStatusView
         token={token}
         initial={order}
-        promptSent={query.prompt === "sent"}
+        // back from the shop's Pesapal checkout (?paid=pesapal) — watch for the result the same way
+        promptSent={query.prompt === "sent" || query.paid === "pesapal"}
         promptError={promptFailed ? (query.reason?.slice(0, 200) || "We couldn't send the M-Pesa prompt. Please try again.") : null}
       />
     </T.Chrome>

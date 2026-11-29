@@ -16,6 +16,8 @@ export type CheckoutDetails = Omit<OrderRequest, "items">;
  *  - pay now (M-Pesa): the prompt is sent to the shopper's phone and they're taken to their order
  *    page (/order/<token>), which waits for the payment. A prompt that couldn't be sent is retried
  *    from there, so the order is never lost.
+ *  - pay now (card / Airtel Money): the shopper goes to the shop's Pesapal checkout, which brings
+ *    them back to the same order page.
  */
 export function usePlaceOrder() {
   const router = useRouter();
@@ -46,9 +48,24 @@ export function usePlaceOrder() {
         setError(json?.error ?? "We couldn't place your order. Please try again.");
         return false;
       }
-      const payNow = json.paymentMethod === "mpesa_online" && Boolean(json.orderToken);
+      const payByCard = json.paymentMethod === "card_online" && Boolean(json.orderToken);
+      const payNow = (json.paymentMethod === "mpesa_online" || payByCard) && Boolean(json.orderToken);
       if (payNow) setRedirecting(true);
       clearCart();
+
+      if (payByCard && json.orderToken) {
+        // Off to the shop's Pesapal checkout; it brings the shopper back to their order page.
+        const res = await fetch(`/api/orders/${json.orderToken}/pay-card`, { method: "POST" }).catch(() => null);
+        const body = res ? ((await res.json().catch(() => null)) as { redirectUrl?: string; error?: string } | null) : null;
+        leaving = true;
+        if (res?.ok && body?.redirectUrl) {
+          window.location.assign(body.redirectUrl);
+        } else {
+          const reason = body?.error ? `&reason=${encodeURIComponent(body.error)}` : "";
+          router.push(`/order/${json.orderToken}?prompt=failed${reason}`);
+        }
+        return true;
+      }
 
       if (payNow && json.orderToken) {
         rememberPayPhone(json.orderToken, details.customerPhone);

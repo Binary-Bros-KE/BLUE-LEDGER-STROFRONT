@@ -10,6 +10,7 @@ export function generateMetadata() {
 
 export default async function TermsOfSalePage() {
   const { shell, policies: p, email, whatsapp, payments } = await loadPolicyPage();
+  const online = payments.mpesa || Boolean(payments.card);
   const T = getTemplate(shell.templateId);
 
   return (
@@ -28,7 +29,7 @@ export default async function TermsOfSalePage() {
           <p>
             Placing an order on this website sends us an order request. We contact you to confirm availability, delivery and
             payment, and the sale is agreed once we confirm your order. If an item is unavailable we&apos;ll tell you before
-            taking any payment{payments.mpesa ? " — and if you already paid for it online, we refund that amount in full" : ""}.
+            taking any payment{online ? " — and if you already paid for it online, we refund that amount in full" : ""}.
           </p>
         </InfoSection>
 
@@ -41,11 +42,13 @@ export default async function TermsOfSalePage() {
         </InfoSection>
 
         <InfoSection heading="Payment">
-          {payments.mpesa ? (
+          {online ? (
             <p>
-              You can pay for your order on this website with M-Pesa when you place it: we send a payment request for the order
-              total to your phone and you confirm it with your M-Pesa PIN. Your order page shows as soon as the payment is
-              received.
+              You can pay for your order on this website when you place it
+              {payments.mpesa ? ": with M-Pesa, we send a payment request for the order total to your phone and you confirm it with your M-Pesa PIN" : ""}
+              {payments.mpesa && payments.card ? "; or" : payments.card ? ":" : ""}
+              {payments.card ? " by card or Airtel Money on Pesapal's secure payment page — card details go to Pesapal, never to us" : ""}
+              . Your order page shows as soon as the payment is received.
               {payments.payLater
                 ? ` You can also choose to pay later — we accept ${paymentList(p)} and agree payment with you when we confirm your order.`
                 : ""}

@@ -4,10 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
 import { Placeholder } from "@/components/shared/Placeholder";
-import { FiArrowRight, FiClock, FiPlay, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTruck, FiX } from "@/components/shared/icons";
+import { FiArrowRight, FiClock, FiCreditCard, FiPlay, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTruck, FiX } from "@/components/shared/icons";
 import { QtyStepper } from "@/components/cart/QtyStepper";
 import { useCart } from "@/lib/cart";
 import { useMoney } from "@/lib/currency";
+import { defaultPayChoice, orderPaymentMethod, payChoices, paysOnline, type PayChoice } from "@/lib/payment-choices";
 import { usePlaceOrder } from "@/lib/use-place-order";
 import type { CheckoutProps } from "@/templates/types";
 
@@ -43,8 +44,9 @@ export function CheckoutView({ methods, payments }: CheckoutProps) {
   const delivering = deliveryType === "delivery";
   const [attempted, setAttempted] = useState(false);
   // Pay now is the default wherever the shop offers it.
-  const [payWith, setPayWith] = useState<"mpesa" | "later">(payments.mpesa ? "mpesa" : "later");
-  const payNow = payments.mpesa && payWith === "mpesa";
+  const [payWith, setPayWith] = useState<PayChoice>(defaultPayChoice(payments));
+  const payNow = payWith !== "later";
+  const online = paysOnline(payments);
   const { submit, submitting, error: submitError, confirmation, redirecting } = usePlaceOrder();
   const placed = confirmation ? { name: name.trim(), phone: phone.trim(), orderNumber: confirmation.orderNumber, totalCents: confirmation.totalCents } : null;
 
@@ -70,7 +72,7 @@ export function CheckoutView({ methods, payments }: CheckoutProps) {
       deliveryType,
       deliveryAddress: delivering ? address.trim() : null,
       deliveryMethodId: method?.id ?? null,
-      paymentMethod: payNow ? "mpesa" : "to_be_arranged",
+      paymentMethod: orderPaymentMethod(payWith),
     });
   }
 
@@ -296,18 +298,12 @@ export function CheckoutView({ methods, payments }: CheckoutProps) {
           {/* payment */}
           <section>
             <h2 className="font-mono text-[12px] font-bold uppercase tracking-[2px] text-navy">
-              3 · {payments.mpesa ? "Payment" : "What happens next"}
+              3 · {online ? "Payment" : "What happens next"}
             </h2>
-            {payments.mpesa ? (
+            {online ? (
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {(
-                  [
-                    { id: "mpesa", label: "Pay now with M-Pesa", note: "A payment request comes to your phone", icon: <FiSmartphone size={16} /> },
-                    ...(payments.payLater
-                      ? [{ id: "later" as const, label: "Pay later", note: "The shop arranges payment with you", icon: <FiClock size={16} /> }]
-                      : []),
-                  ] as const
-                ).map((opt) => {
+                {payChoices(payments).map((opt) => {
+                  const icon = opt.id === "mpesa" ? <FiSmartphone size={16} /> : opt.id === "card" ? <FiCreditCard size={16} /> : <FiClock size={16} />;
                   const active = payWith === opt.id;
                   return (
                     <button
@@ -319,7 +315,7 @@ export function CheckoutView({ methods, payments }: CheckoutProps) {
                         active ? "bg-cream" : "bg-white hover:bg-cream/50"
                       }`}
                     >
-                      <span className="flex-none text-navy">{opt.icon}</span>
+                      <span className="flex-none text-navy">{icon}</span>
                       <span className="flex-1">
                         <span className="block font-sans text-[13px] font-extrabold text-navy">{opt.label}</span>
                         <span className="block font-mono text-[10px] uppercase tracking-[1px] text-slate">{opt.note}</span>
@@ -333,9 +329,11 @@ export function CheckoutView({ methods, payments }: CheckoutProps) {
               </div>
             ) : null}
             <p className="mt-4 border-[1.5px] border-navy bg-cream px-4 py-3.5 font-mono text-[11px] leading-[1.8] uppercase tracking-[1px] text-navy">
-              {payNow
+              {payWith === "card"
+                ? "Place your order and you'll go to Pesapal's secure page to pay the total by card or Airtel Money. The shop then confirms it and gets it ready for pick up or dispatch."
+                : payWith === "mpesa"
                 ? `Place your order and we'll send an M-Pesa request for the total to ${phone.trim() || "your phone"} — enter your PIN to pay. The shop then confirms it and gets it ready for pick up or dispatch.`
-                : payments.mpesa
+                : online
                   ? "Send your order and the shop will contact you to confirm it and agree on payment — then it's made ready for pick up or dispatched."
                   : "No payment is taken on this website. Send your order and the shop will contact you to confirm it and agree on payment — then it's made ready for pick up or dispatched."}
             </p>

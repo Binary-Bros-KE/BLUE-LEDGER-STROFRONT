@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useContact } from "@/components/contact/ContactModal";
-import { FiArrowRight, FiCheck, FiClock, FiLock, FiMessageCircle, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTrash2, FiTruck } from "@/components/shared/icons";
+import { FiArrowRight, FiCheck, FiClock, FiCreditCard, FiLock, FiMessageCircle, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTrash2, FiTruck } from "@/components/shared/icons";
 import { useCart } from "@/lib/cart";
 import { cartOrderMessage } from "@/lib/whatsapp-order";
 import { WhatsAppButton } from "../components/WhatsAppButton";
 import { useMoney } from "@/lib/currency";
+import { defaultPayChoice, orderPaymentMethod, payChoices, paysOnline, type PayChoice } from "@/lib/payment-choices";
 import { usePlaceOrder } from "@/lib/use-place-order";
 import type { CheckoutProps } from "../../types";
 import { Breadcrumbs } from "../components/Breadcrumbs";
@@ -76,8 +77,9 @@ export function Checkout({ methods, payments }: CheckoutProps) {
   const { lines, setQty, removeLine, hydrated } = useCart();
   const { submit, submitting, error, confirmation, redirecting } = usePlaceOrder();
   // Pay now is the default wherever the shop offers it.
-  const [payWith, setPayWith] = useState<"mpesa" | "later">(payments.mpesa ? "mpesa" : "later");
-  const payNow = payments.mpesa && payWith === "mpesa";
+  const [payWith, setPayWith] = useState<PayChoice>(defaultPayChoice(payments));
+  const payNow = payWith !== "later";
+  const online = paysOnline(payments);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -129,7 +131,7 @@ export function Checkout({ methods, payments }: CheckoutProps) {
       deliveryAddress: delivering ? address.trim() : null,
       notes: notes.trim() || null,
       deliveryMethodId: method?.id ?? null,
-      paymentMethod: payNow ? "mpesa" : "to_be_arranged",
+      paymentMethod: orderPaymentMethod(payWith),
     });
     if (ok) {
       try {
@@ -364,17 +366,11 @@ export function Checkout({ methods, payments }: CheckoutProps) {
             ) : null}
           </Section>
 
-          <Section step={3} title={payments.mpesa ? "Payment" : "What happens next"}>
-            {payments.mpesa ? (
+          <Section step={3} title={online ? "Payment" : "What happens next"}>
+            {online ? (
               <div className="mb-4 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Payment">
-                {(
-                  [
-                    { id: "mpesa", label: "Pay now with M-Pesa", note: "A payment request comes to your phone", icon: <FiSmartphone size={20} /> },
-                    ...(payments.payLater
-                      ? [{ id: "later" as const, label: "Pay later", note: "The shop arranges payment with you", icon: <FiClock size={20} /> }]
-                      : []),
-                  ] as const
-                ).map((opt) => {
+                {payChoices(payments).map((opt) => {
+                  const icon = opt.id === "mpesa" ? <FiSmartphone size={20} /> : opt.id === "card" ? <FiCreditCard size={20} /> : <FiClock size={20} />;
                   const active = payWith === opt.id;
                   return (
                     <label
@@ -388,7 +384,7 @@ export function Checkout({ methods, payments }: CheckoutProps) {
                         <span className="block text-[14px] font-semibold text-ink">{opt.label}</span>
                         <span className="block text-[13px] text-ink-muted">{opt.note}</span>
                       </span>
-                      <span className="flex-none text-primary-ink">{opt.icon}</span>
+                      <span className="flex-none text-primary-ink">{icon}</span>
                     </label>
                   );
                 })}
@@ -397,14 +393,19 @@ export function Checkout({ methods, payments }: CheckoutProps) {
             <div className="flex items-start gap-3 rounded-xl bg-surface-alt px-4 py-3.5">
               <FiMessageCircle size={20} className="mt-0.5 flex-none text-primary-ink" />
               <p className="text-[14px] leading-relaxed text-ink-muted">
-                {payNow ? (
+                {payWith === "card" ? (
+                  <>
+                    <span className="font-semibold text-ink">Pay securely on Pesapal.</span> Place your order and you&rsquo;ll go to
+                    Pesapal&rsquo;s page to pay the total by card or Airtel Money. The shop then confirms it and your order is
+                  </>
+                ) : payNow ? (
                   <>
                     <span className="font-semibold text-ink">Pay securely with M-Pesa.</span> Place your order and we&rsquo;ll send a
                     request for the total to {phone.trim() || "your phone"} — enter your PIN to pay. The shop then confirms it and your order is
                   </>
                 ) : (
                   <>
-                    {payments.mpesa ? null : <span className="font-semibold text-ink">No payment is taken on this website. </span>}
+                    {online ? null : <span className="font-semibold text-ink">No payment is taken on this website. </span>}
                     Send your order and the shop will contact you to confirm it and agree on payment. Once that&rsquo;s settled, your order is
                   </>
                 )}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
-import { FiArrowRight, FiCheck, FiSmartphone } from "@/components/shared/icons";
+import { FiArrowRight, FiCheck, FiCreditCard, FiSmartphone } from "@/components/shared/icons";
 import { useMoney } from "@/lib/currency";
 import { readPayPhone, useOrderStatus } from "@/lib/use-order-status";
 import type { PublicOrder } from "@/lib/types";
@@ -30,7 +30,7 @@ function nextStep(order: PublicOrder): string {
   const handover = order.deliveryType === "pickup" ? "let you know when it's ready to pick up" : "arrange delivery";
   return order.payment.state === "paid"
     ? `Your payment is in. The shop will confirm your order and ${handover}.`
-    : `The shop will contact you to confirm your order${order.paymentMethod === "mpesa_online" ? "" : " and agree on payment"}, then ${handover}.`;
+    : `The shop will contact you to confirm your order${order.paymentMethod === "mpesa_online" || order.paymentMethod === "card_online" ? "" : " and agree on payment"}, then ${handover}.`;
 }
 
 export function OrderStatusView({
@@ -45,7 +45,8 @@ export function OrderStatusView({
   promptError: string | null;
 }) {
   const fmt = useMoney();
-  const { order, paid, waiting, sending, error, payWithMpesa } = useOrderStatus(token, initial, promptSent);
+  const { order, paid, waiting, sending, error, payWithMpesa, payWithCard } = useOrderStatus(token, initial, promptSent);
+  const canPay = order.canPayMpesa || Boolean(order.canPayCard);
   const [phone, setPhone] = useState("");
   const [shownError, setShownError] = useState<string | null>(promptError);
 
@@ -89,13 +90,30 @@ export function OrderStatusView({
               <div>
                 <p className="font-display text-[19px] font-bold text-ink">Paid — thank you!</p>
                 <p className="mt-1 text-[14px] text-ink-muted">
-                  {fmt(order.paidCents)} received by M-Pesa
+                  {fmt(order.paidCents)} received{order.payment.via === "card" ? "" : " by M-Pesa"}
                   {order.payment.receipt ? (
                     <>
                       {" "}· receipt <span className="font-semibold text-ink">{order.payment.receipt}</span>
                     </>
                   ) : null}
                 </p>
+              </div>
+            </div>
+          ) : waiting && order.payment.via === "card" ? (
+            <div className="flex items-start gap-4" role="status" aria-live="polite">
+              <span className="grid size-12 flex-none animate-pulse place-items-center rounded-full bg-primary text-on-primary">
+                <FiCreditCard size={22} />
+              </span>
+              <div>
+                <p className="font-display text-[19px] font-bold text-ink">Confirming your payment…</p>
+                <p className="mt-1 text-[14px] leading-relaxed text-ink-muted">
+                  We&apos;re checking your card / Airtel Money payment with Pesapal — this page updates by itself.
+                </p>
+                {order.canPayCard ? (
+                  <button type="button" onClick={() => void payWithCard()} disabled={sending} className="mt-3 text-[13px] font-semibold text-primary-ink underline">
+                    Didn&apos;t finish paying? Open the payment page again
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : waiting ? (
@@ -111,16 +129,18 @@ export function OrderStatusView({
                 </p>
               </div>
             </div>
-          ) : order.canPayMpesa ? (
+          ) : canPay ? (
             <div>
-              <p className="font-display text-[19px] font-bold text-ink">Pay {fmt(order.balanceCents)} with M-Pesa</p>
-              <p className="mt-1 text-[14px] text-ink-muted">We&apos;ll send a payment request to your phone — just enter your PIN.</p>
+              <p className="font-display text-[19px] font-bold text-ink">Pay {fmt(order.balanceCents)}</p>
               {message ? (
                 <p role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2.5 text-[13px] font-medium text-danger">
                   {message}
                 </p>
               ) : null}
-              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              {order.canPayMpesa ? (
+                <>
+              <p className="mt-2 text-[14px] text-ink-muted">With M-Pesa: we&apos;ll send a payment request to your phone — just enter your PIN.</p>
+              <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -139,6 +159,18 @@ export function OrderStatusView({
                   {sending ? "Sending…" : `Pay ${fmt(order.balanceCents)}`}
                 </button>
               </div>
+                </>
+              ) : null}
+              {order.canPayCard ? (
+                <button
+                  type="button"
+                  onClick={() => void payWithCard()}
+                  disabled={sending}
+                  className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-line-strong px-6 font-display text-[15px] font-semibold text-ink transition-colors hover:border-primary disabled:cursor-wait disabled:opacity-70"
+                >
+                  <FiCreditCard size={17} /> Pay by card / Airtel Money
+                </button>
+              ) : null}
             </div>
           ) : order.balanceCents > 0 && order.status !== "CANCELLED" ? (
             <div>
@@ -151,7 +183,7 @@ export function OrderStatusView({
           ) : (
             <p className="text-[14px] text-ink-muted">{nextStep(order)}</p>
           )}
-          {paid || waiting || order.canPayMpesa ? <p className="mt-4 border-t border-line pt-4 text-[14px] text-ink-muted">{nextStep(order)}</p> : null}
+          {paid || waiting || canPay ? <p className="mt-4 border-t border-line pt-4 text-[14px] text-ink-muted">{nextStep(order)}</p> : null}
         </div>
 
         {/* ── what was ordered ────────────────────────────────────────────── */}

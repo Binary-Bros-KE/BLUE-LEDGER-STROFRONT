@@ -122,6 +122,15 @@ export function payOrderWithMpesa(token: string, phone: string, shopperIp: strin
   });
 }
 
+/** Starts a Pesapal checkout for the order's whole balance — returns its page to send the shopper to. */
+export function payOrderWithCard(token: string, shopperIp: string | null): Promise<{ redirectUrl: string }> {
+  return shopFetch<{ redirectUrl: string }>(`/shop/orders/${encodeURIComponent(token)}/pay/card`, {
+    method: "POST",
+    body: {},
+    headers: shopperIp ? { "X-Shopper-IP": shopperIp } : {},
+  });
+}
+
 /** Newsletter sign-up (the Adia home's "Get the Latest Deals" box). */
 export function subscribeNewsletter(email: string, shopperIp: string | null): Promise<{ ok: boolean }> {
   return shopFetch<{ ok: boolean }>("/shop/newsletter", {
