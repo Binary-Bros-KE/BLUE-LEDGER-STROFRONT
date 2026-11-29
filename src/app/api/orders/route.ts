@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { shopperIp } from "@/lib/shopper-ip";
 import { placeOrder, ShopApiError } from "@/lib/shop-api";
 import type { OrderRequest } from "@/lib/types";
 
@@ -7,14 +8,6 @@ import type { OrderRequest } from "@/lib/types";
 // never sees either. SERVER re-validates and re-prices everything; this just relays.
 export const dynamic = "force-dynamic";
 
-/** The shopper's real IP — Netlify's own header first (can't be spoofed through Netlify), then the
- * first X-Forwarded-For hop. SERVER uses it only to rate-limit order spam per shopper. */
-function shopperIp(req: Request): string | null {
-  const nf = req.headers.get("x-nf-client-connection-ip");
-  if (nf) return nf.trim();
-  const fwd = req.headers.get("x-forwarded-for");
-  return fwd ? fwd.split(",")[0].trim() : null;
-}
 
 export async function POST(req: Request) {
   let body: OrderRequest;

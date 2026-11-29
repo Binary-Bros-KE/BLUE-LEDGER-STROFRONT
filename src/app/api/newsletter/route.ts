@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
+import { shopperIp } from "@/lib/shopper-ip";
 import { ShopApiError, subscribeNewsletter } from "@/lib/shop-api";
 
 // Same-origin newsletter sign-up for the storefront's "Get the Latest Deals" box — runs server-side
 // so the SERVER call carries this deployment's storefront key and the tenant resolves from the Host.
 export const dynamic = "force-dynamic";
 
-function shopperIp(req: Request): string | null {
-  const nf = req.headers.get("x-nf-client-connection-ip");
-  if (nf) return nf.trim();
-  const fwd = req.headers.get("x-forwarded-for");
-  return fwd ? fwd.split(",")[0].trim() : null;
-}
 
 export async function POST(req: Request) {
   let email = "";

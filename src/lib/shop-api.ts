@@ -8,6 +8,7 @@ import type {
   DeliveryOption,
   OrderConfirmation,
   OrderRequest,
+  PublicOrder,
   ShopCategory,
   StorePayload,
 } from "./types";
@@ -48,8 +49,11 @@ async function shopFetch<T>(path: string, init?: { method?: string; body?: unkno
     const body = await res.text().catch(() => "");
     let message = res.statusText;
     try {
-      const parsed = JSON.parse(body) as { error?: string; message?: string };
-      message = parsed.error ?? parsed.message ?? message;
+      const parsed = JSON.parse(body) as { error?: string; message?: string; fieldErrors?: Record<string, string[] | undefined> };
+      // A validation failure's own field message ("Enter your M-Pesa phone number…") beats the
+      // generic "Validation failed".
+      const fieldMessage = Object.values(parsed.fieldErrors ?? {}).find((m) => m?.length)?.[0];
+      message = fieldMessage ?? parsed.error ?? parsed.message ?? message;
     } catch {
       if (body) message = body.slice(0, 300);
     }
@@ -100,6 +104,20 @@ export function placeOrder(body: OrderRequest, shopperIp: string | null): Promis
   return shopFetch<OrderConfirmation>("/shop/orders", {
     method: "POST",
     body,
+    headers: shopperIp ? { "X-Shopper-IP": shopperIp } : {},
+  });
+}
+
+/** The shopper's own order, by its private token (GET /shop/orders/:token). */
+export function getOrderByToken(token: string): Promise<PublicOrder> {
+  return shopFetch<PublicOrder>(`/shop/orders/${encodeURIComponent(token)}`);
+}
+
+/** Sends the M-Pesa prompt for an order's whole balance to `phone`. */
+export function payOrderWithMpesa(token: string, phone: string, shopperIp: string | null): Promise<{ sent: true; amountCents: number }> {
+  return shopFetch<{ sent: true; amountCents: number }>(`/shop/orders/${encodeURIComponent(token)}/pay/mpesa`, {
+    method: "POST",
+    body: { phone },
     headers: shopperIp ? { "X-Shopper-IP": shopperIp } : {},
   });
 }

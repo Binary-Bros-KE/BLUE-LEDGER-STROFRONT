@@ -14,7 +14,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const origin = await siteOrigin(store);
   // Product pages and their photos (served from the image host, which has its own robots.txt
   // allowing search crawlers) are open to Google's web and image crawlers by name.
-  const disallow = ["/checkout", "/api/"];
+  // A shopper's order page (/order/<token>) is private — kept out as well as noindex.
+  const disallow = ["/checkout", "/api/", "/order/"];
   return {
     rules: [
       { userAgent: "Googlebot", allow: ["/", "/product/"], disallow },

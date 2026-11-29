@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { InfoSection } from "@/components/pages/InfoPage";
 import { emailLink, telLink, whatsappLink } from "@/lib/contact-links";
 import { getStore } from "@/lib/shop-api";
+import { PAY_LATER_ONLY } from "@/lib/types";
 import { pageOpenGraph } from "@/lib/seo";
 import { loadShell } from "@/lib/store";
 import type { ShopPolicies } from "@/lib/theme";
@@ -30,7 +31,9 @@ export async function loadPolicyPage() {
   const store = await getStore().catch(() => null);
   const email = shell.theme.contact.email || store?.contact.email || null;
   const whatsapp = shell.theme.contact.whatsappSalesNumber || shell.theme.contact.whatsappSupportNumber || null;
-  return { shell, policies, email, whatsapp };
+  // What checkout offers right now — the terms describe the same.
+  const payments = store?.payments ?? PAY_LATER_ONLY;
+  return { shell, policies, email, whatsapp, payments };
 }
 
 export async function policyMetadata(path: string, title: string, describe: (storeName: string) => string): Promise<Metadata> {

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useContact } from "@/components/contact/ContactModal";
-import { FiArrowRight, FiCheck, FiLock, FiMessageCircle, FiShoppingBag, FiShoppingCart, FiTrash2, FiTruck } from "@/components/shared/icons";
+import { FiArrowRight, FiCheck, FiClock, FiLock, FiMessageCircle, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTrash2, FiTruck } from "@/components/shared/icons";
 import { useCart } from "@/lib/cart";
 import { cartOrderMessage } from "@/lib/whatsapp-order";
 import { WhatsAppButton } from "../components/WhatsAppButton";
@@ -70,11 +70,14 @@ const input = (bad: boolean) =>
     bad ? "border-danger" : "border-line-strong"
   }`;
 
-export function Checkout({ methods }: CheckoutProps) {
+export function Checkout({ methods, payments }: CheckoutProps) {
   const fmt = useMoney();
   const { open: openContact } = useContact();
   const { lines, setQty, removeLine, hydrated } = useCart();
-  const { submit, submitting, error, confirmation } = usePlaceOrder();
+  const { submit, submitting, error, confirmation, redirecting } = usePlaceOrder();
+  // Pay now is the default wherever the shop offers it.
+  const [payWith, setPayWith] = useState<"mpesa" | "later">(payments.mpesa ? "mpesa" : "later");
+  const payNow = payments.mpesa && payWith === "mpesa";
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -126,6 +129,7 @@ export function Checkout({ methods }: CheckoutProps) {
       deliveryAddress: delivering ? address.trim() : null,
       notes: notes.trim() || null,
       deliveryMethodId: method?.id ?? null,
+      paymentMethod: payNow ? "mpesa" : "to_be_arranged",
     });
     if (ok) {
       try {
@@ -135,6 +139,21 @@ export function Checkout({ methods }: CheckoutProps) {
         /* private mode — nothing to remember */
       }
     }
+  }
+
+  // ── pay now: order placed, M-Pesa prompt on its way, order page loading ────
+  if (redirecting) {
+    return (
+      <Container className="py-10 lg:py-14">
+        <div role="status" className="mx-auto max-w-[620px] rounded-2xl border border-line bg-surface p-6 text-center lg:p-10">
+          <span className="mx-auto grid size-16 animate-pulse place-items-center rounded-full bg-primary-soft text-primary-ink">
+            <FiSmartphone size={30} />
+          </span>
+          <h1 className="mt-5 font-display text-[24px] font-bold text-ink">Sending the M-Pesa request…</h1>
+          <p className="mt-2 text-[15px] text-ink-muted">Your order is in. Get your phone ready to enter your M-Pesa PIN.</p>
+        </div>
+      </Container>
+    );
   }
 
   // ── thank you ────────────────────────────────────────────────────────────
@@ -181,6 +200,14 @@ export function Checkout({ methods }: CheckoutProps) {
           </div>
 
           <div className="mt-7 flex flex-wrap justify-center gap-3">
+            {confirmation.orderToken ? (
+              <Link
+                href={`/order/${confirmation.orderToken}`}
+                className="rounded-lg border-2 border-line-strong px-6 py-3 font-display text-[14px] font-semibold text-ink transition-colors hover:border-primary hover:text-primary-ink"
+              >
+                View your order
+              </Link>
+            ) : null}
             <Link
               href="/products"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 font-display text-[14px] font-semibold text-on-primary transition-colors hover:bg-primary-hover"
@@ -337,13 +364,50 @@ export function Checkout({ methods }: CheckoutProps) {
             ) : null}
           </Section>
 
-          <Section step={3} title="What happens next">
+          <Section step={3} title={payments.mpesa ? "Payment" : "What happens next"}>
+            {payments.mpesa ? (
+              <div className="mb-4 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Payment">
+                {(
+                  [
+                    { id: "mpesa", label: "Pay now with M-Pesa", note: "A payment request comes to your phone", icon: <FiSmartphone size={20} /> },
+                    ...(payments.payLater
+                      ? [{ id: "later" as const, label: "Pay later", note: "The shop arranges payment with you", icon: <FiClock size={20} /> }]
+                      : []),
+                  ] as const
+                ).map((opt) => {
+                  const active = payWith === opt.id;
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 transition-colors ${
+                        active ? "border-primary bg-primary-soft" : "border-line hover:border-line-strong"
+                      }`}
+                    >
+                      <input type="radio" name="payment" checked={active} onChange={() => setPayWith(opt.id)} className="size-4 accent-[var(--brand-primary)]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-semibold text-ink">{opt.label}</span>
+                        <span className="block text-[13px] text-ink-muted">{opt.note}</span>
+                      </span>
+                      <span className="flex-none text-primary-ink">{opt.icon}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="flex items-start gap-3 rounded-xl bg-surface-alt px-4 py-3.5">
               <FiMessageCircle size={20} className="mt-0.5 flex-none text-primary-ink" />
               <p className="text-[14px] leading-relaxed text-ink-muted">
-                <span className="font-semibold text-ink">No payment is taken on this website.</span>{" "}
-                Send your order and the
-                shop will contact you to confirm it and agree on payment. Once that&rsquo;s settled, your order is
+                {payNow ? (
+                  <>
+                    <span className="font-semibold text-ink">Pay securely with M-Pesa.</span> Place your order and we&rsquo;ll send a
+                    request for the total to {phone.trim() || "your phone"} — enter your PIN to pay. The shop then confirms it and your order is
+                  </>
+                ) : (
+                  <>
+                    {payments.mpesa ? null : <span className="font-semibold text-ink">No payment is taken on this website. </span>}
+                    Send your order and the shop will contact you to confirm it and agree on payment. Once that&rsquo;s settled, your order is
+                  </>
+                )}
                 {deliveryType === "pickup" ? " made ready for you to pick up." : deliveryType === "delivery" ? " dispatched to you." : " made ready for pick up or dispatched."}
               </p>
             </div>
@@ -415,7 +479,7 @@ export function Checkout({ methods }: CheckoutProps) {
             disabled={submitting}
             className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary font-display text-[15px] font-semibold text-on-primary transition-colors hover:bg-primary-hover disabled:cursor-wait disabled:opacity-70"
           >
-            {submitting ? "Sending your order…" : "Send Order"}
+            {submitting ? (payNow ? "Placing your order…" : "Sending your order…") : payNow ? `Place order & pay ${fmt(subtotal + fee)}` : "Send Order"}
             {!submitting ? <FiArrowRight size={16} /> : null}
           </button>
           <WhatsAppButton

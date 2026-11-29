@@ -4,20 +4,21 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
 import { Placeholder } from "@/components/shared/Placeholder";
-import { FiArrowRight, FiPlay, FiShoppingBag, FiShoppingCart, FiTruck, FiX } from "@/components/shared/icons";
+import { FiArrowRight, FiClock, FiPlay, FiShoppingBag, FiShoppingCart, FiSmartphone, FiTruck, FiX } from "@/components/shared/icons";
 import { QtyStepper } from "@/components/cart/QtyStepper";
 import { useCart } from "@/lib/cart";
 import { useMoney } from "@/lib/currency";
 import { usePlaceOrder } from "@/lib/use-place-order";
-import type { DeliveryOption } from "@/lib/types";
+import type { CheckoutProps } from "@/templates/types";
 
 // Single-page checkout (spec §4 aesthetic — zero radius, mono labels, one amber offset block on the
 // primary CTA). Guest only: name + phone, pick up or delivery (delivery: address + an admin-defined
 // option), an order summary, Send order.
 //
 // "Send order" places a real order (POST /api/orders → SERVER /shop/orders, priced server-side) that
-// lands in the shop's POS "Online Orders" inbox. No payment is taken online — the shop and the
-// customer agree payment after the order arrives.
+// lands in the shop's POS "Online Orders" inbox. Where the shop offers it, the shopper can pay now
+// with M-Pesa (a prompt goes to their phone and they land on their order page, /order/<token>);
+// otherwise — or by choice — they pay later, as agreed with the shop.
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
@@ -30,7 +31,7 @@ function Label({ children }: { children: React.ReactNode }) {
 const inputClass =
   "h-11 w-full border-[1.5px] border-navy bg-white px-3 font-mono text-[13px] text-navy outline-none placeholder:text-slate focus:border-blue";
 
-export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
+export function CheckoutView({ methods, payments }: CheckoutProps) {
   const fmt = useMoney();
   const { lines, setQty, removeLine, hydrated } = useCart();
 
@@ -41,7 +42,10 @@ export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
   const [deliveryType, setDeliveryType] = useState<"pickup" | "delivery" | null>(null);
   const delivering = deliveryType === "delivery";
   const [attempted, setAttempted] = useState(false);
-  const { submit, submitting, error: submitError, confirmation } = usePlaceOrder();
+  // Pay now is the default wherever the shop offers it.
+  const [payWith, setPayWith] = useState<"mpesa" | "later">(payments.mpesa ? "mpesa" : "later");
+  const payNow = payments.mpesa && payWith === "mpesa";
+  const { submit, submitting, error: submitError, confirmation, redirecting } = usePlaceOrder();
   const placed = confirmation ? { name: name.trim(), phone: phone.trim(), orderNumber: confirmation.orderNumber, totalCents: confirmation.totalCents } : null;
 
   const subtotal = useMemo(() => lines.reduce((s, l) => s + l.unitPriceCents * l.qty, 0), [lines]);
@@ -66,7 +70,23 @@ export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
       deliveryType,
       deliveryAddress: delivering ? address.trim() : null,
       deliveryMethodId: method?.id ?? null,
+      paymentMethod: payNow ? "mpesa" : "to_be_arranged",
     });
+  }
+
+  // ── pay now: order placed, M-Pesa prompt on its way, order page loading ──────
+  if (redirecting) {
+    return (
+      <Container className="py-16">
+        <div role="status" className="mx-auto max-w-[560px] border-[1.5px] border-navy bg-white p-8 text-center shadow-[6px_6px_0_var(--brand-accent)]">
+          <div className="mx-auto grid size-12 animate-pulse place-items-center bg-blue text-on-primary">
+            <FiSmartphone size={22} />
+          </div>
+          <h1 className="mt-5 font-sans text-[24px] font-black leading-tight text-navy">Sending the M-Pesa request…</h1>
+          <p className="mt-3 font-mono text-[12px] leading-[1.7] text-slate">Your order is in. Get your phone ready to enter your M-Pesa PIN.</p>
+        </div>
+      </Container>
+    );
   }
 
   // ── confirmation ──────────────────────────────────────────────────────────
@@ -91,6 +111,14 @@ export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
           <p className="mt-4 font-mono text-[10px] uppercase tracking-[1.4px] text-slate">
             Order total {fmt(placed.totalCents)}
           </p>
+          {confirmation?.orderToken ? (
+            <Link
+              href={`/order/${confirmation.orderToken}`}
+              className="mt-3 inline-block border-b-[1.5px] border-blue pb-0.5 font-mono text-[11px] font-bold uppercase tracking-[1.4px] text-blue"
+            >
+              View your order
+            </Link>
+          ) : null}
           <Link
             href="/products"
             className="mt-7 inline-flex items-center gap-2 border-[1.5px] border-navy px-6 py-3 font-mono text-[11px] font-bold uppercase tracking-[1.6px] text-navy transition-colors hover:bg-navy hover:text-white"
@@ -268,11 +296,48 @@ export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
           {/* payment */}
           <section>
             <h2 className="font-mono text-[12px] font-bold uppercase tracking-[2px] text-navy">
-              3 · What happens next
+              3 · {payments.mpesa ? "Payment" : "What happens next"}
             </h2>
+            {payments.mpesa ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    { id: "mpesa", label: "Pay now with M-Pesa", note: "A payment request comes to your phone", icon: <FiSmartphone size={16} /> },
+                    ...(payments.payLater
+                      ? [{ id: "later" as const, label: "Pay later", note: "The shop arranges payment with you", icon: <FiClock size={16} /> }]
+                      : []),
+                  ] as const
+                ).map((opt) => {
+                  const active = payWith === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPayWith(opt.id)}
+                      aria-pressed={active}
+                      className={`flex items-center gap-3 border-[1.5px] border-navy px-4 py-3.5 text-left transition-colors ${
+                        active ? "bg-cream" : "bg-white hover:bg-cream/50"
+                      }`}
+                    >
+                      <span className="flex-none text-navy">{opt.icon}</span>
+                      <span className="flex-1">
+                        <span className="block font-sans text-[13px] font-extrabold text-navy">{opt.label}</span>
+                        <span className="block font-mono text-[10px] uppercase tracking-[1px] text-slate">{opt.note}</span>
+                      </span>
+                      <span className={`grid size-4 flex-none place-items-center border-[1.5px] border-navy ${active ? "bg-blue" : "bg-white"}`}>
+                        {active ? <span className="size-1.5 bg-white" /> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <p className="mt-4 border-[1.5px] border-navy bg-cream px-4 py-3.5 font-mono text-[11px] leading-[1.8] uppercase tracking-[1px] text-navy">
-              No payment is taken on this website. Send your order and the shop will contact you to confirm it
-              and agree on payment — then it&apos;s made ready for pick up or dispatched.
+              {payNow
+                ? `Place your order and we'll send an M-Pesa request for the total to ${phone.trim() || "your phone"} — enter your PIN to pay. The shop then confirms it and gets it ready for pick up or dispatch.`
+                : payments.mpesa
+                  ? "Send your order and the shop will contact you to confirm it and agree on payment — then it's made ready for pick up or dispatched."
+                  : "No payment is taken on this website. Send your order and the shop will contact you to confirm it and agree on payment — then it's made ready for pick up or dispatched."}
             </p>
           </section>
         </div>
@@ -354,7 +419,8 @@ export function CheckoutView({ methods }: { methods: DeliveryOption[] }) {
                 disabled={submitting}
                 className="blk flex w-full items-center justify-center gap-2 bg-blue py-3.5 font-mono text-[12px] font-bold uppercase tracking-[1.6px] text-on-primary disabled:cursor-wait disabled:opacity-70"
               >
-                <FiPlay size={11} /> {submitting ? "Sending order…" : "Send order"}
+                <FiPlay size={11} />{" "}
+                {submitting ? (payNow ? "Placing order…" : "Sending order…") : payNow ? `Place order & pay ${fmt(total)}` : "Send order"}
               </button>
               {submitError ? (
                 <p role="alert" className="mt-2 text-center font-mono text-[10px] uppercase tracking-[1.2px] text-red">

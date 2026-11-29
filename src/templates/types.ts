@@ -12,7 +12,7 @@ import type { CatalogSort, ListingFilters } from "@/lib/listing-filters";
 import type { BrandColors } from "@/lib/palette";
 import type { Category, Product } from "@/lib/products";
 import type { TrylistTheme } from "@/lib/theme";
-import type { DeliveryOption } from "@/lib/types";
+import type { DeliveryOption, StorePayments } from "@/lib/types";
 
 export type { StoreShell, HomeProductSection };
 
@@ -64,7 +64,8 @@ export type ProductDetailProps = {
   storeName?: string;
 };
 
-export type CheckoutProps = { methods: DeliveryOption[] };
+/** `payments`: what this store offers at checkout — Pay now with M-Pesa and/or Pay later. */
+export type CheckoutProps = { methods: DeliveryOption[]; payments: StorePayments };
 
 /** The category landing page (/categories): every category with its image + count, and a short
  * "popular in" product row per category (fetched by the route). */

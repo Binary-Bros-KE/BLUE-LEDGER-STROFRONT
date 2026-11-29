@@ -3,6 +3,11 @@
 
 export type StockBadge = "in_stock" | "low" | "out_of_stock" | "made_to_order";
 
+export type StorePayments = { mpesa: boolean; payLater: boolean };
+
+/** Pay later only — what a store without online payments (or an older SERVER) offers. */
+export const PAY_LATER_ONLY: StorePayments = { mpesa: false, payLater: true };
+
 export type StorePayload = {
   name: string;
   currency: string;
@@ -20,6 +25,9 @@ export type StorePayload = {
   theme: Record<string, unknown>;
   delivery: Record<string, unknown>;
   paymentOptions: Record<string, unknown>;
+  /** What checkout offers right now: Pay now with M-Pesa and/or Pay later. Absent on an older
+   * SERVER → pay later only. */
+  payments?: StorePayments;
   contact: {
     phone: string | null;
     email: string | null;
@@ -113,15 +121,20 @@ export type OrderRequest = {
   deliveryAddress?: string | null;
   notes?: string | null;
   deliveryMethodId?: string | null;
-  /** Customer collects from the shop, or wants it delivered. No payment is chosen online — the shop
-   * and the customer agree payment after the order arrives. */
+  /** Customer collects from the shop, or wants it delivered. */
   deliveryType: "pickup" | "delivery";
+  /** "mpesa" = pay now (an M-Pesa prompt follows); absent / "to_be_arranged" = pay later. */
+  paymentMethod?: "mpesa" | "to_be_arranged";
   items: { productId: string; variantKey?: string | null; qty: number }[];
 };
 
 /** What SERVER returns for a placed order — its own (authoritative) totals. */
 export type OrderConfirmation = {
   orderNumber: string;
+  /** the shopper's private order page: /order/<orderToken> (absent from older SERVER builds) */
+  orderToken?: string;
+  /** "mpesa_online" (pay now) or "to_be_arranged" (pay later) */
+  paymentMethod?: string;
   subtotalCents: number;
   deliveryFeeCents: number;
   /** absent from older SERVER builds */
@@ -129,6 +142,26 @@ export type OrderConfirmation = {
   totalCents: number;
   currency: string;
   items: { productId: string; name: string; unitPriceCents: number; qty: number; lineTotalCents: number }[];
+};
+
+/** GET /shop/orders/:token — the shopper's own view of their order. */
+export type PublicOrder = {
+  orderNumber: string;
+  status: string;
+  createdAt: string;
+  customerName: string;
+  deliveryType: "pickup" | "delivery";
+  deliveryMethodName: string | null;
+  items: { name: string; qty: number; unitPriceCents: number; lineTotalCents: number }[];
+  subtotalCents: number;
+  deliveryFeeCents: number;
+  totalCents: number;
+  paidCents: number;
+  balanceCents: number;
+  currency: string;
+  paymentMethod: string;
+  payment: { state: "paid" | "pending" | "failed" | "unpaid"; message: string | null; receipt: string | null };
+  canPayMpesa: boolean;
 };
 
 export type CatalogPage = {
