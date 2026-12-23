@@ -72,24 +72,23 @@ export function posterColors(template: StorefrontTemplate, overrides: ColorOverr
   };
 }
 
-/** Fetches a photo as a data URI the renderer can read. WebP (how product photos are stored) goes
- * through Netlify's Image CDN as PNG; anything that fails just leaves the poster without it. */
-export async function toPngDataUri(url: string | null | undefined, origin: string, width: number): Promise<string | null> {
+/** Fetches a photo as a data URI the renderer can read. Anything that isn't PNG/JPEG (product photos
+ * are stored as WebP) is converted to PNG here with sharp, at most `width` wide; anything that fails
+ * just leaves the poster without it. `_origin` is unused since the move off Netlify's Image CDN. */
+export async function toPngDataUri(url: string | null | undefined, _origin: string, width: number): Promise<string | null> {
   if (!url || !/^https?:\/\//i.test(url)) return null;
-  const candidates = [`${origin}/.netlify/images?url=${encodeURIComponent(url)}&fm=png&w=${width}`];
-  if (!/\.webp(\?|$)/i.test(url)) candidates.push(url);
-  for (const candidate of candidates) {
-    try {
-      const res = await fetch(candidate, { signal: AbortSignal.timeout(8000) });
-      const type = res.headers.get("content-type") ?? "";
-      if (!res.ok || !/image\/(png|jpe?g)/i.test(type)) continue;
-      const bytes = Buffer.from(await res.arrayBuffer());
-      return `data:${type.split(";")[0]};base64,${bytes.toString("base64")}`;
-    } catch {
-      // next candidate
-    }
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim();
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (/^image\/(png|jpe?g)$/i.test(type)) return `data:${type};base64,${bytes.toString("base64")}`;
+    const { default: sharp } = await import("sharp");
+    const png = await sharp(bytes).resize({ width, withoutEnlargement: true }).png().toBuffer();
+    return `data:image/png;base64,${png.toString("base64")}`;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 type PosterFont = { name: string; data: ArrayBuffer; weight: 500 | 700 | 800 | 900; style: "normal" };
